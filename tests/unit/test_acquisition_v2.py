@@ -95,3 +95,80 @@ def test_source_file_is_not_modified(tmp_path: Path) -> None:
     acquire_files(source, tmp_path / "collection")
 
     assert source.read_bytes() == original
+
+
+def test_v3_multiple_sources_are_namespaced_and_preserved(tmp_path: Path) -> None:
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    (first / "logs").mkdir(parents=True)
+    (second / "logs").mkdir(parents=True)
+
+    first_file = first / "logs" / "same.txt"
+    second_file = second / "logs" / "same.txt"
+    binary_file = second / "capture.bin"
+
+    first_file.write_bytes(b"first source")
+    second_file.write_bytes(b"second source")
+    binary_file.write_bytes(bytes(range(256)))
+
+    original = {
+        first_file: first_file.read_bytes(),
+        second_file: second_file.read_bytes(),
+        binary_file: binary_file.read_bytes(),
+    }
+
+    output = tmp_path / "multi-source-collection"
+    result = acquire_files([first, second], output, operator="v3-test")
+
+    assert result["collection_status"] == "complete"
+    assert result["source_count"] == 2
+    assert result["collected_count"] == 3
+    assert result["error_count"] == 0
+
+    manifest = json.loads((output / "manifest-v2.json").read_text(encoding="utf-8"))
+    entries = manifest["evidence"]
+
+    assert len(entries) == 3
+    paths = {entry["relative_path"] for entry in entries}
+    assert "source-001-first/logs/same.txt" in paths
+    assert "source-002-second/logs/same.txt" in paths
+    assert "source-002-second/capture.bin" in paths
+
+    for entry in entries:
+        metadata = entry["metadata"]
+        assert metadata["metadata_interpretation"].startswith("Observed")
+        assert metadata["acquisition"]["method"] == "streamed-file-copy"
+        assert metadata["acquisition"]["hash_algorithm"] == "SHA-256"
+        assert metadata["filesystem_metadata"]["size_bytes"] == entry["size_bytes"]
+
+    for source_file, original_bytes in original.items():
+        assert source_file.read_bytes() == original_bytes
+
+    assert (output / "source-001-first" / "logs" / "same.txt").read_bytes() == original[
+        first_file
+    ]
+    assert (
+        output / "source-002-second" / "logs" / "same.txt"
+    ).read_bytes() == original[second_file]
+    assert (output / "source-002-second" / "capture.bin").read_bytes() == original[
+        binary_file
+    ]
+
+
+def test_v3_empty_source_sequence_is_rejected(tmp_path: Path) -> None:
+    output = tmp_path / "empty-sources"
+
+    with pytest.raises(AcquisitionError, match="At least one"):
+        acquire_files([], output)
+
+    assert not output.exists()
+
+
+def test_v3_acquire_sources_requires_a_sequence(tmp_path: Path) -> None:
+    from kasevra.collectors.acquisition import acquire_sources
+
+    source = tmp_path / "evidence.txt"
+    source.write_text("evidence", encoding="utf-8")
+
+    with pytest.raises(AcquisitionError, match="sequence"):
+        acquire_sources(source, tmp_path / "collection")
