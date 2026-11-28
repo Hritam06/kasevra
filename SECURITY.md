@@ -2,12 +2,12 @@
 
 ## Supported Versions
 
-Security fixes are provided for the latest published stable release of KASEVRA.
+Security fixes are provided for the latest published stable release line.
 
 | Version | Security support |
 | --- | --- |
-| KASEVRA V2.0.0 (latest stable release) | Supported |
-| Earlier releases | Not guaranteed |
+| KASEVRA V3.0.x | Supported |
+| Earlier release lines | Not guaranteed |
 
 Users are encouraged to upgrade to the latest stable release before reporting a vulnerability, where practical.
 
@@ -33,7 +33,7 @@ Please include as much of the following information as you can safely provide:
 - A concise description of the suspected vulnerability.
 - The affected KASEVRA release, version, or commit.
 - The Python version and operating environment, if relevant.
-- The affected API, CLI workflow, or component.
+- The affected API, CLI workflow, module, or component.
 - Clear steps to reproduce the issue.
 - The potential security impact.
 - Relevant logs, error messages, or proof-of-concept material.
@@ -42,7 +42,7 @@ Before submitting, remove passwords, API keys, tokens, private keys, personal in
 
 ## Scope
 
-This policy covers security issues in KASEVRA's maintained source code, Python API, retained V1 command-line interface, evidence acquisition and processing workflows, manifest handling, integrity verification, baseline comparison, cryptographic key management and signing, chain-of-custody records, reporting, packaging, and project-maintained integrations.
+This policy covers security issues in KASEVRA's maintained source code, Python APIs, retained V1 command-line interface, V2 and V3 manifest handling, evidence acquisition and processing, integrity verification, baseline comparison, cryptographic key management and signing, chain-of-custody records, offline verification, timeline and Merkle operations, evidence storage and packaging, case management, reporting, and project-maintained integrations.
 
 Examples of relevant reports include:
 
@@ -50,13 +50,13 @@ Examples of relevant reports include:
 - Path traversal, unintended file access, or insecure file handling.
 - Improper validation or serialization of evidence manifests.
 - Incorrect integrity verification or digest validation caused by implementation flaws.
-- Insecure cryptographic key handling or signature verification.
+- Insecure cryptographic key handling, HMAC operations, or signature verification.
 - Tampering with or improper validation of chain-of-custody records.
-- Exposure of sensitive information through logs, errors, or generated reports.
+- Exposure of sensitive information through logs, errors, generated reports, or evidence packages.
 - Unexpected command or code execution through KASEVRA workflows.
 - Vulnerabilities in dependencies as they affect KASEVRA.
 
-KASEVRA is an offline-first, file-level evidence integrity and chain-of-custody toolkit. Its hashes, signatures, manifests, and custody records do not independently prove evidence authenticity, provenance, completeness, or legal admissibility.
+KASEVRA is an offline-first, file-level digital evidence integrity and chain-of-custody toolkit. Its hashes, signatures, manifests, HMAC values, Merkle proofs, and custody records do not independently prove evidence authenticity, provenance, completeness, or legal admissibility.
 
 This policy does not imply that every third-party dependency, operating system, or external service is maintained by the KASEVRA project.
 
