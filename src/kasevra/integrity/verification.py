@@ -83,7 +83,10 @@ def _scan_unexpected(root: Path, expected: set[str]) -> list[str]:
             children = sorted(entries, key=lambda entry: entry.name)
 
         for child in children:
-            if directory == root and child.name == "manifest-v2.json":
+            if directory == root and child.name in {
+                "manifest-v2.json",
+                "manifest-v3.json",
+            }:
                 continue
 
             relative = Path(child.path).relative_to(root).as_posix()

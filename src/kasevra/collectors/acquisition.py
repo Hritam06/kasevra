@@ -15,6 +15,7 @@ from typing import Any
 from kasevra.core.identifiers import new_id
 from kasevra.core.timestamps import format_utc
 from kasevra.integrity.hashing import DEFAULT_CHUNK_SIZE
+from kasevra.integrity.manifest_v3 import write_manifest_v3
 from kasevra.schemas.manifest_v2 import (
     CaseRecord,
     EvidenceRecord,
@@ -295,7 +296,11 @@ def acquire_files(
                 root_info=root_info,
             )
 
-            if relative.name in {"manifest.json", "manifest-v2.json"}:
+            if relative.name in {
+                "manifest.json",
+                "manifest-v2.json",
+                "manifest-v3.json",
+            }:
                 warning_count += 1
                 records.append(
                     EvidenceRecord(
@@ -505,11 +510,21 @@ def acquire_files(
     except (OSError, ValueError) as exc:
         raise AcquisitionError("Could not finalize the acquisition manifest") from exc
 
+    manifest_v3_path = destination_path / "manifest-v3.json"
+    try:
+        manifest_v3 = write_manifest_v3(manifest_v3_path, manifest.to_dict())
+    except (OSError, ValueError) as exc:
+        raise AcquisitionError(
+            "Could not finalize the V3 acquisition manifest"
+        ) from exc
+
     return {
         "case_id": case.case_id,
         "destination": str(destination_path),
         "manifest_path": str(manifest_path),
         "manifest_digest": manifest.manifest_digest,
+        "manifest_v3_path": str(manifest_v3_path),
+        "manifest_v3_digest": manifest_v3["manifest_digest"],
         "collection_status": collection_status,
         "collected_count": acquired_count,
         "error_count": error_count,
