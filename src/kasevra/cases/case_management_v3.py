@@ -256,7 +256,7 @@ def _case_ledger_lock(directory: Path):
 
             # Windows byte-range locks require the locked byte to exist.
             if opened.st_size == 0:
-                os.write(fd, b"\\0")
+                os.write(fd, b"\0")
                 os.fsync(fd)
             while True:
                 os.lseek(fd, 0, os.SEEK_SET)
@@ -313,7 +313,7 @@ def _append_event(
                     event_type=event_type,
                     details=details,
                 )
-                encoded = _canonical(event) + b"\\n"
+                encoded = _canonical(event) + b"\n"
                 if current_size + len(encoded) > MAX_EVENT_LOG_SIZE:
                     raise CaseManagementError("Case event ledger exceeds size limit")
 
@@ -352,7 +352,7 @@ def create_case(
     if base.is_symlink() or not base.is_dir():
         raise CaseManagementError("Case root must be an existing non-symlink directory")
     directory = base.resolve(strict=True) / case_id
-    directory.mkdir(mode=0o700)
+    directory.mkdir(mode=0o700 if os.name == "posix" else 0o777)
 
     record = {
         "format": FORMAT,
