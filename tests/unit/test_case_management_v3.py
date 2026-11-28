@@ -1,10 +1,13 @@
 """Tests for offline V3 forensic case management."""
 
 import json
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import pytest
 
 from kasevra.cases.case_management_v3 import (
+    _append_event,
     CaseManagementError,
     add_case_note,
     change_case_status,
@@ -13,6 +16,13 @@ from kasevra.cases.case_management_v3 import (
     link_evidence_manifest,
     verify_case_history,
 )
+
+
+def _append_parallel_case_event(arguments):
+    directory, number = arguments
+    return _append_event(
+        Path(directory), "NOTE_ADDED", {"note": f"parallel-event-{number}"}
+    )["sequence"]
 
 
 def new_case(tmp_path, case_id="CASE-2026-001"):
@@ -179,3 +189,30 @@ def test_rejects_missing_case(tmp_path):
     root.mkdir()
     with pytest.raises(CaseManagementError, match="does not exist"):
         get_case(root, "CASE-2026-404")
+
+def test_concurrent_process_appends_preserve_ledger_and_checkpoint(tmp_path):
+    root, case = new_case(tmp_path)
+    directory = root / case["case_id"]
+    numbers = list(range(24))
+
+    with ProcessPoolExecutor(max_workers=4) as executor:
+        sequences = list(executor.map(
+            _append_parallel_case_event,
+            [(str(directory), number) for number in numbers],
+        ))
+
+    assert sorted(sequences) == list(range(2, 26))
+    result = verify_case_history(root, case["case_id"])
+    assert result["status"] == "verified"
+    assert result["event_count"] == 25
+
+    events = get_case(root, case["case_id"])["events"]
+    notes = {
+        event["details"]["note"]
+        for event in events
+        if event["event_type"] == "NOTE_ADDED"
+    }
+    assert notes == {f"parallel-event-{number}" for number in numbers}
+    lock_file = directory / "events.lock"
+    assert lock_file.is_file()
+    assert not lock_file.is_symlink()
