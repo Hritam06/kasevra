@@ -193,6 +193,7 @@ def test_rejects_missing_case(tmp_path):
     with pytest.raises(CaseManagementError, match="does not exist"):
         get_case(root, "CASE-2026-404")
 
+
 def test_concurrent_process_appends_preserve_ledger_and_checkpoint(tmp_path):
     root, case = new_case(tmp_path)
     directory = root / case["case_id"]
