@@ -1,6 +1,7 @@
 """Tests for offline V3 forensic case management."""
 
 import json
+import os
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -36,14 +37,16 @@ def test_create_and_read_case(tmp_path):
     assert case["case_id"] == "CASE-2026-001"
     assert case["current_status"] == "OPEN"
     assert len(case["events"]) == 1
-    assert (root / case["case_id"]).stat().st_mode & 0o777 == 0o700
+    if os.name == "posix":
+        assert (root / case["case_id"]).stat().st_mode & 0o777 == 0o700
 
 
 def test_case_files_have_restricted_permissions(tmp_path):
     root, case = new_case(tmp_path)
     directory = root / case["case_id"]
-    assert (directory / "case.json").stat().st_mode & 0o777 == 0o600
-    assert (directory / "events.jsonl").stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert (directory / "case.json").stat().st_mode & 0o777 == 0o600
+        assert (directory / "events.jsonl").stat().st_mode & 0o777 == 0o600
 
 
 def test_duplicate_case_creation_is_rejected(tmp_path):
