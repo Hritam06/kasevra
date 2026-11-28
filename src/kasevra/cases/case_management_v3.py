@@ -269,13 +269,16 @@ def _case_ledger_lock(directory: Path):
                     break
                 except OSError as exc:
                     if exc.errno not in {
-                        errno.EACCES, errno.EAGAIN, errno.EDEADLK,
+                        errno.EACCES,
+                        errno.EAGAIN,
+                        errno.EDEADLK,
                         getattr(errno, "EWOULDBLOCK", errno.EAGAIN),
                     }:
                         raise
                     time.sleep(0.05)
         else:
             import fcntl
+
             fcntl.flock(fd, fcntl.LOCK_EX)
             locked = True
 
@@ -284,10 +287,12 @@ def _case_ledger_lock(directory: Path):
         if locked:
             if os.name == "nt":
                 import msvcrt
+
                 os.lseek(fd, 0, os.SEEK_SET)
                 msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
             else:
                 import fcntl
+
                 fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
 
@@ -323,16 +328,13 @@ def _append_event(
                 stream.write(encoded)
                 stream.flush()
                 os.fsync(stream.fileno())
-                _update_case_checkpoint(
-                    directory, len(events) + 1, event["event_hash"]
-                )
+                _update_case_checkpoint(directory, len(events) + 1, event["event_hash"])
                 return event
         finally:
             try:
                 os.close(fd)
             except OSError:
                 pass
-
 
 
 def create_case(

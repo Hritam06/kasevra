@@ -193,16 +193,19 @@ def test_rejects_missing_case(tmp_path):
     with pytest.raises(CaseManagementError, match="does not exist"):
         get_case(root, "CASE-2026-404")
 
+
 def test_concurrent_process_appends_preserve_ledger_and_checkpoint(tmp_path):
     root, case = new_case(tmp_path)
     directory = root / case["case_id"]
     numbers = list(range(24))
 
     with ProcessPoolExecutor(max_workers=4) as executor:
-        sequences = list(executor.map(
-            _append_parallel_case_event,
-            [(str(directory), number) for number in numbers],
-        ))
+        sequences = list(
+            executor.map(
+                _append_parallel_case_event,
+                [(str(directory), number) for number in numbers],
+            )
+        )
 
     assert sorted(sequences) == list(range(2, 26))
     result = verify_case_history(root, case["case_id"])
