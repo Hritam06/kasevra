@@ -1,6 +1,7 @@
 """Tests for independent offline verification and report persistence."""
 
 import json
+import os
 
 import pytest
 
@@ -44,7 +45,8 @@ def test_offline_verification_saves_json_report(tmp_path):
     assert saved["format"] == OFFLINE_REPORT_FORMAT
     assert saved["overall_status"] == "PASS"
     assert report["report_path"] == str(output.absolute())
-    assert output.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert output.stat().st_mode & 0o777 == 0o600
 
 
 def test_offline_report_refuses_to_overwrite(tmp_path):
