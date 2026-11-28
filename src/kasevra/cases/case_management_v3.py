@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import fcntl
+import errno
+import time
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -225,40 +227,109 @@ def _update_case_checkpoint(
             pass
 
 
+@contextmanager
+def _case_ledger_lock(directory: Path):
+    """Serialize case-ledger mutations using OS-managed process locks."""
+    lock_path = directory / "events.lock"
+    flags = os.O_RDWR | os.O_CREAT
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    flags |= getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(lock_path, flags, 0o600)
+    except OSError as exc:
+        raise CaseManagementError("Unable to open case ledger lock") from exc
+
+    locked = False
+    try:
+        opened = os.fstat(fd)
+        linked = lock_path.lstat()
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or not stat.S_ISREG(linked.st_mode)
+            or (opened.st_dev, opened.st_ino) != (linked.st_dev, linked.st_ino)
+        ):
+            raise CaseManagementError("Unsafe case ledger lock file")
+
+        if os.name == "nt":
+            import msvcrt
+
+            # Windows byte-range locks require the locked byte to exist.
+            if opened.st_size == 0:
+                os.write(fd, b"\\0")
+                os.fsync(fd)
+            while True:
+                os.lseek(fd, 0, os.SEEK_SET)
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    locked = True
+                    break
+                except OSError as exc:
+                    if exc.errno not in {
+                        errno.EACCES, errno.EAGAIN, errno.EDEADLK,
+                        getattr(errno, "EWOULDBLOCK", errno.EAGAIN),
+                    }:
+                        raise
+                    time.sleep(0.05)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            locked = True
+
+        yield
+    finally:
+        if locked:
+            if os.name == "nt":
+                import msvcrt
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
 def _append_event(
     directory: Path, event_type: str, details: dict[str, Any]
 ) -> dict[str, Any]:
     ledger = directory / "events.jsonl"
-    flags = os.O_RDWR | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
-    flags |= getattr(os, "O_CLOEXEC", 0)
-    fd = os.open(ledger, flags)
-    try:
-        with os.fdopen(fd, "r+b") as stream:
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-            stream.seek(0, os.SEEK_END)
-            if stream.tell() > MAX_EVENT_LOG_SIZE:
-                raise CaseManagementError("Case event ledger exceeds size limit")
-            events = [] if stream.tell() == 0 else _read_events(directory)
-            event = _make_event(
-                sequence=len(events) + 1,
-                previous_hash=events[-1]["event_hash"] if events else ZERO_HASH,
-                event_type=event_type,
-                details=details,
-            )
-            encoded = _canonical(event) + b"\n"
-            if stream.tell() + len(encoded) > MAX_EVENT_LOG_SIZE:
-                raise CaseManagementError("Case event ledger exceeds size limit")
-            stream.write(encoded)
-            stream.flush()
-            os.fsync(stream.fileno())
-            _update_case_checkpoint(directory, len(events) + 1, event["event_hash"])
-            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
-            return event
-    finally:
+
+    with _case_ledger_lock(directory):
+        flags = os.O_RDWR | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+        flags |= getattr(os, "O_CLOEXEC", 0)
+        flags |= getattr(os, "O_BINARY", 0)
+        fd = os.open(ledger, flags)
         try:
-            os.close(fd)
-        except OSError:
-            pass
+            with os.fdopen(fd, "r+b") as stream:
+                stream.seek(0, os.SEEK_END)
+                current_size = stream.tell()
+                if current_size > MAX_EVENT_LOG_SIZE:
+                    raise CaseManagementError("Case event ledger exceeds size limit")
+
+                events = [] if current_size == 0 else _read_events(directory)
+                event = _make_event(
+                    sequence=len(events) + 1,
+                    previous_hash=events[-1]["event_hash"] if events else ZERO_HASH,
+                    event_type=event_type,
+                    details=details,
+                )
+                encoded = _canonical(event) + b"\\n"
+                if current_size + len(encoded) > MAX_EVENT_LOG_SIZE:
+                    raise CaseManagementError("Case event ledger exceeds size limit")
+
+                stream.write(encoded)
+                stream.flush()
+                os.fsync(stream.fileno())
+                _update_case_checkpoint(
+                    directory, len(events) + 1, event["event_hash"]
+                )
+                return event
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
 
 
 def create_case(
@@ -308,7 +379,7 @@ def create_case(
         )
         _append_event(directory, "CASE_CREATED", {"status": "OPEN"})
     except BaseException:
-        for name in ("case.json", "events.jsonl", "events.head"):
+        for name in ("case.json", "events.jsonl", "events.head", "events.lock"):
             try:
                 (directory / name).unlink()
             except OSError:
