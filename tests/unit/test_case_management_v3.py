@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from kasevra.cases.case_management_v3 import (
-    _append_event,
     CaseManagementError,
+    _append_event,
     add_case_note,
     change_case_status,
     create_case,
