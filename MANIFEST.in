@@ -1,0 +1,2 @@
+include docs/KASEVRA_V3.0.0.md
+include tests/unit/test_v3_documentation.py
