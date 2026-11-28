@@ -328,7 +328,9 @@ def _append_event(
                 stream.write(encoded)
                 stream.flush()
                 os.fsync(stream.fileno())
-                _update_case_checkpoint(directory, len(events) + 1, event["event_hash"])
+                _update_case_checkpoint(
+                    directory, len(events) + 1, event["event_hash"]
+                )
                 return event
         finally:
             try:
